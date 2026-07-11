@@ -8,7 +8,7 @@
 
 ## What this beast does
 
-MedBridge is a full-stack hackathon platform that turns healthcare deserts into emergency-aware, AI-assisted systems.
+MedBridge is a full-stack  platform that turns healthcare deserts into emergency-aware, AI-assisted systems.
 
 ### Citizen mode
 - Symptom intake that decides if you need self-care, clinic care, or urgent support
