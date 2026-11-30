@@ -10,6 +10,7 @@
 
 MedBridge is a full-stack  platform that turns healthcare deserts into emergency-aware, AI-assisted systems.
 
+
 ### Citizen mode
 - Symptom intake that decides if you need self-care, clinic care, or urgent support
 - Health Companion chat powered by Groq Llama 3.3 70B
