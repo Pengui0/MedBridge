@@ -1,85 +1,103 @@
 # MedBridge
 
-> The ambulance for healthcare dead zones — built for bold demos, wild ideas, and AI-powered patient rescue.
-
 ![MedBridge](https://raw.githubusercontent.com/Pengui0/MedBridge/master/frontend/public/og-image.png)
 
 ---
 
-## What this beast does
+MedBridge is a full-stack healthcare access and emergency-response demo. It combines a React frontend with a FastAPI backend and optional AI, Supabase, Sentry, and Redis integrations.
 
-MedBridge is a full-stack  platform that turns healthcare deserts into emergency-aware, AI-assisted systems.
+## Features
 
-### Citizen mode
+### Citizen
 - Symptom intake that decides if you need self-care, clinic care, or urgent support
-- Health Companion chat powered by Groq Llama 3.3 70B
+- Health Companion chat powered by Groq when configured
 - Guided medication tracking + mood logging
 - Teleconsultation UI for doctor interaction
 - Dead zone map that visualizes underserved areas and active incidents
 
-### Government mode
+### Government
 - Ward and region heatmaps for infrastructure blind spots
 - Facility analytics + capacity insights
 - Alert system for emerging healthcare gaps
 - Policy-ready dashboard for crisis planning
 
----
+## Run locally
 
-## Why this repo is awesome
+Requirements: Python 3.11+ and Node.js/npm.
 
-- **Frontend:** React + Vite + Leaflet for fluid map interaction
-- **Backend:** FastAPI with modular API routers
-- **AI:** Real Groq API integration for symptom narration and companion chat
-- **Security-aware:** `.env` configuration, Sentry hooks, rate limiting skeleton
-- **Demo-ready:** mobile-first UI, map overlays, and a data-rich government dashboard
+### 1. Configure the backend
 
----
+From the repository root, copy the backend environment template:
 
-## Quickstart: Run it locally
-
-### 1) Backend
-```bash
-cd backend
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1   # PowerShell
-pip install -r requirements.txt
-copy .env.example .env
-# edit .env with your keys
-uvicorn backend.main:app --reload --port 8000
+```powershell
+Copy-Item backend\.env.example backend\.env
 ```
 
-### 2) Frontend
+Edit `backend/.env` and add the credentials for the services you want to enable. The backend reads its environment from this file. Groq, Supabase, Sentry, and Redis integrations can be left unconfigured if you don't need them; some features, such as AI chat or authentication, will then be unavailable.
+
+### 2. Start the backend
+
+In PowerShell, from the repository root:
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r backend\requirements.txt
+python -m uvicorn backend.main:app --reload --port 8000
+```
+
+The API is available at `http://localhost:8000`. Set `DEBUG=true` in `backend/.env` to enable the interactive API docs at `http://localhost:8000/docs`.
+
+### 3. Start the frontend
+
+Open a second terminal:
+
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
 
-### 3) Use it
-- Frontend default: `http://localhost:5173`
-- Backend API: `http://localhost:8000`
-- Open FastAPI docs: `http://localhost:8000/docs`
+The frontend is served at `http://localhost:3000` (the port configured in Vite). It connects to the API at `http://localhost:8000` by default. To use a different API URL, set `VITE_API_URL` in the frontend environment.
 
----
+## Run with Docker Compose
 
-## Environment variables
-
-Create `.env` from `.env.example` and fill in the real values.
+Docker Compose exposes the frontend at `http://localhost:3000` and the API at `http://localhost:8000`. Unlike the local backend setup, Compose reads its variables from a `.env` file in the repository root. Create that file with the settings you need:
 
 ```env
-GROQ_API_KEY=<your_groq_api_key>
-SUPABASE_URL=<your_supabase_url>
-SUPABASE_SERVICE_KEY=<your_supabase_service_key>
-SUPABASE_JWT_SECRET=<your_supabase_jwt_secret>
-SENTRY_DSN=<your_sentry_dsn>
-REDIS_URL=<your_redis_url>
+GROQ_API_KEY=
+SUPABASE_URL=
+SUPABASE_SERVICE_KEY=
+SUPABASE_JWT_SECRET=
 ALLOWED_ORIGINS=http://localhost:3000,http://localhost:5173
-DEBUG=true
+DEBUG=false
 ```
 
-> ⚠️ Never commit real secrets. This repo has already been cleaned of leaked keys.
+Then start the containers from the repository root:
 
----
+```powershell
+docker compose up --build
+```
+
+Stop the containers with `docker compose down`. Never commit either `.env` file.
+
+## Backend environment variables
+
+The template is [`backend/.env.example`](backend/.env.example). Common settings include:
+
+```env
+GROQ_API_KEY=
+WISPR_FLOW_API_KEY=
+SUPABASE_URL=
+SUPABASE_SERVICE_KEY=
+SUPABASE_JWT_SECRET=
+SENTRY_DSN=
+REDIS_URL=
+ALLOWED_ORIGINS=http://localhost:3000,http://localhost:5173
+DEBUG=false
+```
+
+Never commit `.env` files or real credentials. `.env` files are excluded by `.gitignore`.
 
 ## Project structure
 
@@ -88,7 +106,6 @@ DEBUG=true
 ├── backend/              # FastAPI app + AI endpoints
 ├── frontend/             # React + Vite client
 ├── supabase/             # SQL schema / migrations
-├── .github/              # CI / workflow config
 ├── docker-compose.yml    # Local container orchestration
 ├── README.md             # YOU ARE HERE
 └── PROJECT_ANALYSIS.md   # deep-dive architecture + security notes
@@ -114,34 +131,25 @@ DEBUG=true
 
 ---
 
-## What to improve next
+## Push changes to GitHub
 
-This repo is a launchpad, not a production system. High-value upgrades:
-- Add a real database and persistent user state
-- Harden auth with true backend login and JWT validation
-- Remove demo-only in-memory session storage
-- Add formal tests for API logic and UI flows
-- Protect Groq and Supabase keys with vaults / environment secrets
+Check which branch you're on:
 
----
+```powershell
+git branch --show-current
+```
 
-## Game plan for contributors
+Commit your changes, then push your current branch:
 
-1. Clone it
-2. Create your own GitHub secret store
-3. Wire up `.env`
-4. Start backend + frontend
-5. Open `/docs` and demo the AI flows
-6. Add a README section for your own feature branch
+```powershell
+git add README.md
+git commit -m "Update README"
+$branch = git branch --show-current
+git push -u origin $branch
+```
 
----
+If Git reports that `origin` is not configured, add your GitHub repository as the remote first:
 
-## Ready for action
-
-This repo is now live at: `https://github.com/Pengui0/MedBridge`
-
-If you want, I can also add:
-- a flashy project logo and demo screenshot
-- a prettier feature badge section
-- a “roadmap” checklist for real product polish
-- a `.gitignore` entry to keep `.zip` files out forever
+```powershell
+git remote add origin https://github.com/Pengui0/MedBridge.git
+```
