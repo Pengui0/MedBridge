@@ -2,7 +2,7 @@
  * Centralized API configuration.
  * Import API_BASE from here — never hardcode localhost in page components.
  */
-export const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+export const API_BASE = import.meta.env?.VITE_API_URL || 'http://localhost:8000';
 
 /**
  * Authenticated fetch — automatically attaches the Supabase session token.

@@ -1,19 +1,22 @@
 import { useState, useRef, useEffect } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useVoice } from '../context/VoiceContext';
+import { VOICE_LANGUAGES } from '../utils/languages';
 import { supabase } from '../lib/supabase';
 import MedicalProfilePanel from './Medicalprofilepanel';
 import MedicalIntakeModal from './MedicalIntakeModal';
 
 const NAV_CITIZEN = [
-  { to: '/symptoms', label: 'Triage' },
+  { to: '/voice', label: 'Voice Hub' },
+  { to: '/symptoms', label: 'Symptoms' },
   { to: '/companion', label: 'Companion' },
-  { to: '/care-chain', label: 'Care Chain' },
-  { to: '/medications', label: 'Medications' },
-  { to: '/mood', label: 'Mood' },
   { to: '/telemedicine', label: 'Consult' },
+  { to: '/medications', label: 'Meds' },
+  { to: '/care-chain', label: 'Care Chain' },
   { to: '/timeline', label: 'History' },
-  { to: '/diagnostics', label: 'Diagnostics' },
+  { to: '/diagnostics', label: 'Scans' },
+  { to: '/mood', label: 'Mood' },
   { to: '/map', label: 'Map' },
 ];
 const NAV_GOV = [
@@ -59,6 +62,7 @@ export default function Navbar() {
   const toggleTheme = () => setTheme(t => t === 'dark' ? 'light' : 'dark');
 
   const { user, logout } = useAuth();
+  const { language, setLanguage } = useVoice() || { language: 'en-IN', setLanguage: () => {} };
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -142,6 +146,25 @@ export default function Navbar() {
           </div>
 
           <div className="navbar-actions">
+            <select
+              aria-label="Global Voice Language"
+              value={language}
+              onChange={e => setLanguage(e.target.value)}
+              style={{
+                padding: '5px 10px',
+                borderRadius: 99,
+                border: '1px solid var(--border)',
+                background: 'var(--surface-2)',
+                color: 'var(--ink-2)',
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              {VOICE_LANGUAGES.map(l => (
+                <option key={l.code} value={l.code}>{l.nativeLabel}</option>
+              ))}
+            </select>
             <div style={{ position: 'relative' }} ref={dropdownRef}>
               <div className="navbar-avatar" onClick={() => setProfileOpen(p => !p)} title="Profile">
                 {initials}

@@ -12,7 +12,13 @@ class Settings(BaseSettings):
         extra="ignore"
     )
 
+    # Groq AI
     GROQ_API_KEY: str = ""
+
+    # Wispr Flow Voice Interface API (optional — backend proxy only, never expose to frontend)
+    WISPR_FLOW_API_KEY: str = ""
+    WISPR_FLOW_API_URL: str = "https://platform-api.wisprflow.ai/api/v1/dash/api"
+
     SUPABASE_URL: str = ""
     SUPABASE_SERVICE_KEY: str = ""
     SUPABASE_JWT_SECRET: str = ""

@@ -1,7 +1,10 @@
 import { apiFetch, API_BASE } from '../config/api.js';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useVoice } from '../context/VoiceContext';
 import { supabase } from '../lib/supabase';
+import { classifySpeechError } from '../services/voiceService';
+import { speakText } from '../utils/languages';
 
 /* ─────────────────────────────────────────────────────────────
    HELPERS
@@ -213,7 +216,7 @@ async function markNudgeSent(eventId) {
 /* ─────────────────────────────────────────────────────────────
    VOICE INPUT BUTTON
 ───────────────────────────────────────────────────────────── */
-function VoiceButton({ onTranscript, disabled, lang }) {
+function VoiceButton({ onTranscript, onSpeechError, disabled, lang }) {
   const [listening, setListening] = useState(false);
   const recogRef = useRef(null);
   const supported = typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window);
@@ -235,7 +238,12 @@ function VoiceButton({ onTranscript, disabled, lang }) {
       onTranscript(transcript);
       setListening(false);
     };
-    recog.onerror = () => setListening(false);
+    recog.onerror = e => {
+      setListening(false);
+      if (e?.error && e.error !== 'aborted') {
+        onSpeechError?.(classifySpeechError(e.error));
+      }
+    };
     recog.onend = () => setListening(false);
     recogRef.current = recog;
     recog.start();
@@ -329,6 +337,7 @@ const LANG_OPTIONS = [
 ───────────────────────────────────────────────────────────── */
 export default function HealthCompanion() {
   const { user } = useAuth();
+  const { language, setLanguage, ttsEnabled, pendingCompanionQuery, setPendingCompanionQuery } = useVoice() || {};
   const userId = user?.id || null;
 
   // Sessions state
@@ -358,8 +367,15 @@ export default function HealthCompanion() {
 
   const [pendingBooking, setPendingBooking] = useState(null);
   // Voice / response language preferences
-  const [voiceLang, setVoiceLang] = useState('en-IN');
-  const [responseLang, setResponseLang] = useState('en'); // 'en' or 'match' (match voice language)
+  const [voiceLang, setVoiceLang] = useState(language || 'en-IN');
+  const [responseLang, setResponseLang] = useState((language && language !== 'en-IN') ? 'match' : 'en'); // 'en' or 'match'
+
+  useEffect(() => {
+    if (language) {
+      setVoiceLang(language);
+      if (language !== 'en-IN') setResponseLang('match');
+    }
+  }, [language]);
 
   /* ── Load sessions from Supabase — runs on mount and on userId becoming available ── */
   useEffect(() => {
@@ -500,6 +516,15 @@ export default function HealthCompanion() {
       .then(d => setBackendAvailable(d.api_key_set === true))
       .catch(() => setBackendAvailable(false));
   }, []);
+
+  useEffect(() => {
+    if (pendingCompanionQuery && sessionsLoaded) {
+      const q = pendingCompanionQuery;
+      setPendingCompanionQuery('');
+      sendMessage(q);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingCompanionQuery, sessionsLoaded]);
 
   /* ── Auto scroll ── */
   useEffect(() => {
@@ -804,6 +829,7 @@ NEVER tell the user to go to the Consult tab to book. NEVER say you cannot book 
           time: now(),
         };
         updateMessages([...updated, assistantMsg]);
+        if (ttsEnabled) speakText(assistantMsg.text, responseLang === 'match' ? voiceLang : 'en-IN', true);
       } else {
         await new Promise(r => setTimeout(r, 700 + Math.random() * 500));
         const offlineReply = getOfflineResponse(text, updated, responseLang, voiceLang);
@@ -933,7 +959,7 @@ NEVER tell the user to go to the Consult tab to book. NEVER say you cannot book 
             </div>
             <div className="chat-meta">
               <div className="lang-controls">
-                <select className="lang-select" value={voiceLang} onChange={e => setVoiceLang(e.target.value)} title="Voice input language">
+                <select className="lang-select" value={voiceLang} onChange={e => { setVoiceLang(e.target.value); setLanguage?.(e.target.value); }} title="Voice input language">
                   {LANG_OPTIONS.map(l => <option key={l.code} value={l.code}>{l.short}</option>)}
                 </select>
                 <select className="lang-select small" value={responseLang} onChange={e => setResponseLang(e.target.value)} title="Response language">
@@ -1025,6 +1051,7 @@ NEVER tell the user to go to the Consult tab to book. NEVER say you cannot book 
             <div className="chat-input-row">
               <VoiceButton
                 onTranscript={text => { setInput(prev => prev + (prev ? ' ' : '') + text); }}
+                onSpeechError={msg => setError(msg)}
                 disabled={loading}
                 lang={voiceLang}
               />
