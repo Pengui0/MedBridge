@@ -7,6 +7,7 @@
 
 ---
 
+
 ## Executive Summary
 
 MedBridge is a **functional hackathon MVP** with ambitious scope addressing healthcare accessibility in India. The architecture demonstrates good separation of concerns with distinct backend services, frontend routing, and AI integration. **However, critical security issues, lack of validation, and insufficient error handling would require substantial hardening before production deployment.**
