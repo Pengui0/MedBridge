@@ -135,7 +135,7 @@ export default function Landing() {
         <motion.div style={{ ...S.heroContent, opacity: heroOpacity }}>
           <div style={S.heroLeft}>
             <motion.div style={S.heroPill} initial={{ opacity:0, y:-20 }} animate={{ opacity:1, y:0 }} transition={{ duration:0.6, delay:0.15 }}>
-              Voice-First Telemedicine for India · Wispr Flow Ready
+              Healthcare intelligence for cities
             </motion.div>
 
             <motion.h1 style={S.heroTitle} initial={{ opacity:0, y:40 }} animate={{ opacity:1, y:0 }} transition={{ duration:1, delay:0.25, ease:[0.16,1,0.3,1] }}>
@@ -147,7 +147,7 @@ export default function Landing() {
             </motion.h1>
 
             <motion.p style={S.heroDesc} initial={{ opacity:0, y:20 }} animate={{ opacity:1, y:0 }} transition={{ duration:0.8, delay:0.45 }}>
-              Speak your symptoms in English, Hindi, or Kannada — confirm your details, match with real doctors, and consult without complex menus or typing.
+              AI-powered dead zone intelligence for Indian cities. Real-time triage. Care chain routing. Lives saved.
             </motion.p>
 
             <motion.div style={S.heroCtaRow} initial={{ opacity:0, y:16 }} animate={{ opacity:1, y:0 }} transition={{ duration:0.7, delay:0.65 }}>

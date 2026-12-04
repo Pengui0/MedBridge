@@ -2,9 +2,6 @@ import { apiFetch, API_BASE } from '../config/api.js';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth, getDoctorRegistry, upsertDoctor } from '../context/AuthContext';
-import { useVoice } from '../context/VoiceContext';
-import VoiceCaptureBar from '../components/VoiceCaptureBar';
-import { draftConsultationNotes, rescheduleBooking } from '../services/voiceService';
 import { supabase } from '../lib/supabase';
 import { Calendar, CalendarDays, CheckCircle, ClipboardCheck, ClipboardList, Clock, LockKeyhole, MessageCircle, RefreshCw, Stethoscope, Video, Syringe, Pill, Layers } from 'lucide-react';
 
@@ -1104,10 +1101,10 @@ export function Login() {
         const u = await login(email, password);
         if (u.role === 'doctor') { setError('This is a doctor account. Please use the Doctor portal →'); setLoading(false); return; }
         if (u.role === 'government') navigate('/gov');
-        else navigate('/voice');
+        else navigate('/symptoms');
       } else {
         await register(name, email, password, 'citizen');
-        navigate('/voice');
+        navigate('/symptoms');
       }
     } catch (e) { setError(e.message || 'Something went wrong.'); }
     finally { setLoading(false); }
@@ -1349,33 +1346,18 @@ export function DoctorLogin() {
    ============================================================ */
 export function Telemedicine() {
   const { user, updateUser } = useAuth();
-  const { language, speak } = useVoice() || { language: 'en-IN', speak: () => {} };
   const navigate = useNavigate();
 
-  const [view, setView] = useState(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('doctorView') === 'edit') return 'doctor-edit';
-    if (params.get('specialty')) return 'doctor-list';
-    return 'lobby';
-  });
+  const [view, setView] = useState(() => (
+    window.location.search.includes('doctorView=edit') ? 'doctor-edit' : 'lobby'
+  ));
   const [doctors, setDoctors] = useState([]);
-  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get('specialty') || '');
+  const [search, setSearch] = useState('');
   const [filterCat, setFilterCat] = useState('All');
   const [selectedDoc, setSelectedDoc] = useState(null);
   const [bookingDate, setBookingDate] = useState('');
   const [bookingTime, setBookingTime] = useState('');
   const [bookingConfirmed, setBookingConfirmed] = useState(false);
-  const [activeBookingId, setActiveBookingId] = useState(null);
-  const [rescheduleMode, setRescheduleMode] = useState(false);
-  const [rescheduleDate, setRescheduleDate] = useState('');
-  const [rescheduleTime, setRescheduleTime] = useState('');
-  const [rescheduleMsg, setRescheduleMsg] = useState('');
-  // Voice-assisted consultation notes
-  const [consultDictation, setConsultDictation] = useState('');
-  const [draftNotes, setDraftNotes] = useState(null);
-  const [draftBusy, setDraftBusy] = useState(false);
-  const [clinicianVerified, setClinicianVerified] = useState(false);
-  const [patientSummaryConfirmed, setPatientSummaryConfirmed] = useState(false);
   const [complaint, setComplaint] = useState('');
   const [qaStep, setQaStep] = useState(0);
   const [qaAnswers, setQaAnswers] = useState({});
@@ -1422,11 +1404,8 @@ export function Telemedicine() {
         .single();
       if (!doc) return;
       setSelectedDoc({ ...doc, availableSlots: doc.available_slots || [] });
-      setActiveBookingId(bk.id);
       setBookingDate(bk.date);
       setBookingTime(bk.time);
-      setRescheduleDate(bk.date);
-      setRescheduleTime(bk.time);
       setBookingConfirmed(true);
       setView('doctor-detail');
       // Always reset — the global poll will re-enable it if doctor is truly waiting
@@ -1645,42 +1624,6 @@ export function Telemedicine() {
     return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
   });
 
-  async function generateVoiceConsultDraft(dictatedText) {
-    if (!dictatedText.trim()) return;
-    setDraftBusy(true);
-    try {
-      const res = await draftConsultationNotes({
-        dictation: dictatedText.trim(),
-        language,
-        patientName: activePatient?.name || 'Patient',
-        chiefComplaint: complaint || '',
-      });
-      setDraftNotes(res);
-      setClinicianVerified(false);
-    } catch (err) {
-      alert(err.message || 'Could not structure consultation notes.');
-    } finally {
-      setDraftBusy(false);
-    }
-  }
-
-  function applyVerifiedDraft() {
-    if (!draftNotes?.draft || !clinicianVerified) return;
-    const d = draftNotes.draft;
-    const noteText = [
-      d.chief_complaint ? `Chief Complaint: ${d.chief_complaint}` : '',
-      d.assessment_draft ? `Clinician-Verified Assessment: ${d.assessment_draft}` : '',
-      d.follow_up_instructions ? `Follow-up Instructions: ${d.follow_up_instructions}` : '',
-      d.patient_plain_summary ? `Patient Summary: ${d.patient_plain_summary}` : '',
-    ].filter(Boolean).join('\n');
-    setPrescription(prev => ({
-      meds: Array.isArray(d.medications_draft) && d.medications_draft.length > 0
-        ? [...prev.meds, ...d.medications_draft]
-        : prev.meds,
-      notes: noteText || prev.notes,
-    }));
-  }
-
   function addPrescMed() {
     if (!newPrescMed.name.trim()) return;
     setPrescription(p => ({ ...p, meds: [...p.meds, { ...newPrescMed }] }));
@@ -1754,21 +1697,6 @@ export function Telemedicine() {
         .eq('doctor_id', user?.id)
         .in('status', ['live-call', 'completed'])
         .order('created_at', { ascending: false }).limit(1);
-      if (draftNotes?.draft && clinicianVerified && patientId) {
-        try {
-          await supabase.from('consultation_notes').insert({
-            booking_id: activeBk?.[0]?.id || null,
-            patient_id: patientId,
-            doctor_id: user?.id,
-            raw_dictation: consultDictation,
-            structured_draft: draftNotes.draft,
-            patient_summary: draftNotes.draft.patient_plain_summary || '',
-            clinician_verified: true,
-            verified_at: new Date().toISOString(),
-            language,
-          });
-        } catch {}
-      }
       if (activeBk?.[0]) {
         const medSummary = prescription.meds.map(m => `• ${m.name} ${m.dose || ''} — ${m.times} for ${m.days || 'as directed'}`).join('\n');
         await supabase.from('chat_messages').insert({
@@ -1954,53 +1882,10 @@ export function Telemedicine() {
             </div>
           </div>
           <div style={{ display: 'flex', gap: 10 }}>
-            <input className="form-input" style={{ flex: 1, marginBottom: 0 }} placeholder="Type or dictate a message…" value={chatInput}
+            <input className="form-input" style={{ flex: 1, marginBottom: 0 }} placeholder="Type a message…" value={chatInput}
               onChange={e => setChatInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') sendChatMessage(); }} />
             <button className="btn btn-primary" onClick={sendChatMessage} disabled={!chatInput.trim()}>Send</button>
           </div>
-          <div style={{ marginTop: 12 }}>
-            <VoiceCaptureBar
-              compact
-              contextMode="consultation"
-              value={chatInput}
-              onChange={setChatInput}
-              submitLabel="Send Voice Message"
-              onSubmit={async (spoken) => {
-                if (!spoken.trim() || !chatBooking) return;
-                await supabase.from('chat_messages').insert({
-                  booking_id: chatBooking.id, sender_id: user?.id,
-                  sender_name: user?.name, sender_role: user?.role, message: spoken.trim(),
-                });
-                setChatInput('');
-                loadChatMessages(chatBooking.id);
-              }}
-              placeholder="Speak or use Wispr Flow OS dictation for consultation messages…"
-            />
-          </div>
-          {user?.role !== 'doctor' && chatMessages.some(m => m.sender_role === 'doctor' && m.message.includes('Prescription issued')) && (
-            <div style={{ marginTop: 12, padding: '12px 14px', borderRadius: 10, background: patientSummaryConfirmed ? 'var(--emerald-soft)' : 'var(--teal-soft)', border: '1px solid var(--teal-mid)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <div style={{ fontSize: 13, color: 'var(--ink-1)', fontWeight: 600 }}>
-                {patientSummaryConfirmed ? '✓ You confirmed understanding of your doctor’s follow-up instructions.' : 'Have you understood your prescription and follow-up instructions?'}
-              </div>
-              {!patientSummaryConfirmed && (
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={async () => {
-                    setPatientSummaryConfirmed(true);
-                    await supabase.from('chat_messages').insert({
-                      booking_id: chatBooking.id, sender_id: user?.id,
-                      sender_name: user?.name, sender_role: user?.role,
-                      message: '✓ Patient confirmed understanding of follow-up instructions and medications.',
-                    });
-                    loadChatMessages(chatBooking.id);
-                  }}
-                >
-                  Confirm Summary
-                </button>
-              )}
-            </div>
-          )}
           <div style={{ display: 'flex', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
             {user?.role === 'doctor' && (
               <button className="btn btn-primary btn-sm" onClick={() => {
@@ -2086,59 +1971,6 @@ export function Telemedicine() {
               </div>
             </div>
           )}
-
-          {/* Voice-Assisted Consultation Note Drafter */}
-          <div className="card animate-up delay-1" style={{ marginBottom: 20, border: '1.5px solid var(--teal-mid)' }}>
-            <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-              <div style={{ fontWeight: 700 }}>Voice-Assisted Consultation Notes</div>
-              <span className="badge badge-amber">Clinician Verification Required</span>
-            </div>
-            <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-2)' }}>
-                Dictate your post-call findings and follow-up plan (via mic or Wispr Flow OS). MedBridge structures a <strong>draft</strong> — you must verify before sending to the patient.
-              </p>
-              <VoiceCaptureBar
-                compact
-                contextMode="consultation"
-                value={consultDictation}
-                onChange={setConsultDictation}
-                disabled={draftBusy}
-                submitLabel={draftBusy ? 'Structuring Draft…' : 'Generate Draft Notes'}
-                onSubmit={generateVoiceConsultDraft}
-                placeholder="e.g. Patient has viral pharyngitis for 3 days, afebrile today. Advise Paracetamol 500mg SOS, warm saline gargles, review in 4 days if fever returns."
-              />
-
-              {draftNotes && (
-                <div style={{ padding: 14, borderRadius: 12, background: '#fffbeb', border: '1.5px solid #f59e0b', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <div style={{ fontSize: 12, fontWeight: 800, color: '#92400e', textTransform: 'uppercase' }}>
-                    {draftNotes.warning}
-                  </div>
-                  <div style={{ fontSize: 13, color: 'var(--ink-1)', lineHeight: 1.6 }}>
-                    <div><strong>Chief Complaint:</strong> {draftNotes.draft?.chief_complaint}</div>
-                    <div><strong>Assessment Draft:</strong> {draftNotes.draft?.assessment_draft}</div>
-                    <div><strong>Follow-up Instructions:</strong> {draftNotes.draft?.follow_up_instructions}</div>
-                    <div><strong>Patient Summary:</strong> {draftNotes.draft?.patient_plain_summary}</div>
-                  </div>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, color: '#78350f', cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={clinicianVerified}
-                      onChange={e => setClinicianVerified(e.target.checked)}
-                    />
-                    I have reviewed and clinically verified this AI-generated draft
-                  </label>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    disabled={!clinicianVerified}
-                    onClick={applyVerifiedDraft}
-                  >
-                    Apply Verified Draft to Prescription & Notes
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
           <div className="card animate-up delay-1" style={{ marginBottom: 20 }}>
             <div className="card-header"><div style={{ fontWeight: 700 }}>Medications <span style={{ fontSize: 13, color: 'var(--ink-3)', fontWeight: 400 }}>· Prescribed by {user?.name}</span></div></div>
             <div className="card-body">
@@ -2571,9 +2403,6 @@ export function Telemedicine() {
                   const { data } = await supabase.from('bookings').select('*').eq('patient_id', user?.id).eq('doctor_id', selectedDoc.id).in('status', ['confirmed', 'live-call']).order('created_at', { ascending: false }).limit(1);
                   if (data && data[0]) { setChatBooking({ ...data[0], patientName: data[0].patient_name }); setChatMessages([]); loadChatMessages(data[0].id); setView('doctor-chat'); }
                 }}><MessageCircle size={16} /> Chat with doctor</button>
-                <button className="btn btn-secondary" onClick={() => setRescheduleMode(r => !r)}>
-                  <RefreshCw size={15} /> Reschedule
-                </button>
                 <button className="btn btn-secondary" style={{ color: '#dc2626' }} onClick={async () => {
                   const { data: bk } = await supabase.from('bookings').select('status').eq('patient_id', user?.id).eq('doctor_id', selectedDoc.id).in('status', ['confirmed', 'live-call']).limit(1);
                   if (bk?.[0]?.status === 'live-call') { alert('Your doctor has already started the session. You cannot withdraw now.'); return; }
@@ -2593,44 +2422,6 @@ export function Telemedicine() {
                   {patientCanJoin ? <><Video size={16} /> Join Conference Now</> : <><LockKeyhole size={16} /> Join Conference (waiting for doctor)</>}
                 </button>
               </div>
-              {rescheduleMode && (
-                <div style={{ marginTop: 20, padding: 16, borderRadius: 12, background: 'var(--surface-2)', border: '1px solid var(--border)', textAlign: 'left' }}>
-                  <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 10 }}>Reschedule Appointment</div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
-                    <select className="form-input" value={rescheduleDate} onChange={e => setRescheduleDate(e.target.value)}>
-                      {dates.map(d => <option key={d} value={d}>{d}</option>)}
-                    </select>
-                    <select className="form-input" value={rescheduleTime} onChange={e => setRescheduleTime(e.target.value)}>
-                      {slots.map(s => <option key={s} value={s}>{s}</option>)}
-                    </select>
-                  </div>
-                  {rescheduleMsg && <div style={{ fontSize: 13, color: 'var(--teal)', marginBottom: 8 }}>{rescheduleMsg}</div>}
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={async () => {
-                      try {
-                        let bkId = activeBookingId;
-                        if (!bkId) {
-                          const { data } = await supabase.from('bookings').select('id').eq('patient_id', user?.id).eq('doctor_id', selectedDoc.id).eq('status', 'confirmed').limit(1);
-                          bkId = data?.[0]?.id;
-                        }
-                        if (!bkId) { setRescheduleMsg('Could not locate confirmed booking.'); return; }
-                        await rescheduleBooking({ bookingId: bkId, newDate: rescheduleDate, newTime: rescheduleTime });
-                        setBookingDate(rescheduleDate);
-                        setBookingTime(rescheduleTime);
-                        setRescheduleMsg('Appointment rescheduled successfully.');
-                        speak?.(`Appointment rescheduled to ${rescheduleDate} at ${rescheduleTime}`);
-                        setRescheduleMode(false);
-                      } catch (err) {
-                        setRescheduleMsg(err.message || 'Could not reschedule.');
-                      }
-                    }}
-                  >
-                    Confirm New Slot
-                  </button>
-                </div>
-              )}
             </div>
           ) : (
             <>
@@ -2773,17 +2564,15 @@ export function Telemedicine() {
           <div className="card-body">
             <div style={{ fontWeight: 700, fontSize: 17, marginBottom: 6 }}>What brings you here today?</div>
             <p style={{ fontSize: 14, color: 'var(--ink-3)', marginBottom: 14 }}>
-              Speak or type your symptom — we'll match you to the right specialist and generate a report for your doctor.
+              Describe your symptom — we'll match you to the right specialist and generate a report for your doctor.
             </p>
-            <VoiceCaptureBar
-              compact
-              contextMode="symptom_intake"
-              value={complaint}
-              onChange={setComplaint}
-              submitLabel="Match Specialist →"
-              onSubmit={spoken => { setComplaint(spoken); setSuggestedCat(detectCategory(spoken)); setQaStep(0); setQaAnswers({}); setMultiSel([]); setQaComplete(false); setView('symptom-qa'); }}
-              placeholder="e.g. chest pain, skin rash, child fever, anxiety…"
-            />
+            <div style={{ display: 'flex', gap: 10 }}>
+              <input className="form-input" style={{ flex: 1, marginBottom: 0 }}
+                placeholder="e.g. chest pain, skin rash, child fever, anxiety…"
+                value={complaint} onChange={e => setComplaint(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && startQA()} />
+              <button className="btn btn-primary" onClick={startQA} disabled={!complaint.trim()}>Start →</button>
+            </div>
           </div>
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>

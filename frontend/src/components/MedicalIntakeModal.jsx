@@ -14,10 +14,6 @@
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
-import { useVoice } from '../context/VoiceContext';
-import VoiceCaptureBar from './VoiceCaptureBar';
-import { extractVoiceOnboarding } from '../services/voiceService';
-import { getLanguageMeta } from '../utils/languages';
 
 /* ─── constants ──────────────────────────────────────────────────────────── */
 
@@ -94,11 +90,6 @@ function CheckPill({ label, checked, onToggle }) {
 
 export default function MedicalIntakeModal({ onComplete }) {
   const { user, updateUser } = useAuth();
-  const { language, setLanguage, speak } = useVoice() || { language: 'en-IN', setLanguage: () => {}, speak: () => {} };
-  const [intakeMode, setIntakeMode] = useState('voice'); // 'voice' | 'manual'
-  const [voiceTranscript, setVoiceTranscript] = useState('');
-  const [voiceBusy, setVoiceBusy] = useState(false);
-  const [voicePreview, setVoicePreview] = useState(null);
   const [step, setStep]       = useState(0);
   const [saving, setSaving]   = useState(false);
   const [saveError, setSaveError] = useState('');
@@ -181,58 +172,14 @@ export default function MedicalIntakeModal({ onComplete }) {
         updated_at:           new Date().toISOString(),
       }, { onConflict: 'user_id' });
 
-      await updateUser({
-        profileComplete: true,
-        ...(voicePreview?.extracted?.name ? { name: voicePreview.extracted.name } : {}),
-      });
-      await setLanguage?.(language);
-      window.location.replace('/voice');
+      await updateUser({ profileComplete: true });
+      window.location.replace('/symptoms');
     } catch (e) {
       setSaveError('Could not save your profile. Please try again.');
       console.error(e);
     } finally {
       setSaving(false);
     }
-  }
-
-  async function handleVoiceExtract(spokenText) {
-    if (!spokenText.trim()) return;
-    setVoiceBusy(true);
-    setSaveError('');
-    try {
-      const res = await extractVoiceOnboarding({
-        transcript: spokenText.trim(),
-        language,
-        existingProfile: form,
-      });
-      setVoicePreview(res);
-      if (res.confirmation_prompt) speak?.(res.confirmation_prompt);
-    } catch (err) {
-      setSaveError(err.message || 'Could not parse voice details. You can fill the manual steps anytime.');
-    } finally {
-      setVoiceBusy(false);
-    }
-  }
-
-  function applyVoicePreview() {
-    const ext = voicePreview?.extracted || {};
-    setForm(prev => ({
-      ...prev,
-      dob: ext.dob || prev.dob,
-      gender: ext.gender || prev.gender,
-      blood_group: ext.blood_group || prev.blood_group,
-      conditions: Array.isArray(ext.conditions) && ext.conditions.length ? ext.conditions : prev.conditions,
-      conditions_other: ext.conditions_other || prev.conditions_other,
-      allergies: Array.isArray(ext.allergies) && ext.allergies.length ? ext.allergies : prev.allergies,
-      allergy_other: ext.allergy_other || prev.allergy_other,
-      medication_names: ext.medication_names || prev.medication_names,
-      diet: ext.diet || prev.diet,
-      emergency_name: ext.emergency_name || prev.emergency_name,
-      emergency_relation: ext.emergency_relation || prev.emergency_relation,
-      emergency_phone: ext.emergency_phone || prev.emergency_phone,
-    }));
-    setIntakeMode('manual');
-    setStep(0);
   }
 
   /* ── skip (still marks complete so we don't re-show endlessly) ── */
@@ -476,118 +423,54 @@ export default function MedicalIntakeModal({ onComplete }) {
       }}>
 
         {/* ── header ── */}
-        <div style={{ padding: '24px 32px 0', flexShrink: 0 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
+        <div style={{ padding: '28px 32px 0', flexShrink: 0 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
             <div>
               <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.8px', color: 'var(--teal)', textTransform: 'uppercase', marginBottom: 4 }}>
-                {intakeMode === 'voice' ? 'Voice-First Onboarding · Confirm Before Saving' : `Medical Profile Setup · Step ${step + 1} of ${STEPS.length}`}
+                Medical Profile Setup · Step {step + 1} of {STEPS.length}
               </div>
               <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--ink-1)' }}>
-                {intakeMode === 'voice' ? 'Introduce Yourself by Voice' : STEPS[step].label}
+                {STEPS[step].label}
               </div>
             </div>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setIntakeMode(m => m === 'voice' ? 'manual' : 'voice')}
-              >
-                {intakeMode === 'voice' ? 'Manual 7-Step Form' : 'Use Voice Onboarding'}
-              </button>
-              <button onClick={handleSkip} style={{
-                background: 'none', border: 'none', cursor: 'pointer',
-                fontSize: 13, color: 'var(--ink-3)', padding: '4px 8px',
-              }}>
-                Skip for now
-              </button>
-            </div>
+            <button onClick={handleSkip} style={{
+              background: 'none', border: 'none', cursor: 'pointer',
+              fontSize: 13, color: 'var(--ink-3)', padding: '4px 8px',
+            }}>
+              Skip for now
+            </button>
           </div>
 
-          {intakeMode === 'manual' && (
-            <>
-              {/* progress bar */}
-              <div style={{ height: 4, borderRadius: 4, background: 'var(--border)', overflow: 'hidden', marginBottom: 20 }}>
-                <div style={{
-                  height: '100%', width: `${progress}%`, borderRadius: 4,
-                  background: 'var(--teal)', transition: 'width .4s ease',
-                }} />
-              </div>
+          {/* progress bar */}
+          <div style={{ height: 4, borderRadius: 4, background: 'var(--border)', overflow: 'hidden', marginBottom: 24 }}>
+            <div style={{
+              height: '100%', width: `${progress}%`, borderRadius: 4,
+              background: 'var(--teal)', transition: 'width .4s ease',
+            }} />
+          </div>
 
-              {/* step pills */}
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 20 }}>
-                {STEPS.map((s, i) => (
-                  <div key={s.id} style={{
-                    fontSize: 12, padding: '4px 12px', borderRadius: 99,
-                    background: i < step ? 'var(--teal-soft)' : i === step ? 'var(--teal)' : 'var(--surface-2)',
-                    color: i < step ? 'var(--teal)' : i === step ? 'white' : 'var(--ink-3)',
-                    fontWeight: i === step ? 600 : 400,
-                    transition: 'all .2s',
-                  }}>
-                    {i < step ? '✓ ' : ''}{s.label}
-                  </div>
-                ))}
+          {/* step pills */}
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 24 }}>
+            {STEPS.map((s, i) => (
+              <div key={s.id} style={{
+                fontSize: 12, padding: '4px 12px', borderRadius: 99,
+                background: i < step ? 'var(--teal-soft)' : i === step ? 'var(--teal)' : 'var(--surface-2)',
+                color: i < step ? 'var(--teal)' : i === step ? 'white' : 'var(--ink-3)',
+                fontWeight: i === step ? 600 : 400,
+                transition: 'all .2s',
+              }}>
+                {i < step ? '✓ ' : ''}{s.label}
               </div>
-            </>
-          )}
+            ))}
+          </div>
         </div>
 
         {/* ── body ── */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: '8px 32px 16px' }}>
-          {intakeMode === 'voice' ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <p style={{ margin: 0, fontSize: 14, color: 'var(--ink-2)', lineHeight: 1.6 }}>
-                Speak naturally in your preferred language — share your name, age, conditions, allergies, current medicines, and an emergency contact. You will review and confirm every detail before saving.
-              </p>
-
-              <VoiceCaptureBar
-                contextMode="onboarding"
-                value={voiceTranscript}
-                onChange={setVoiceTranscript}
-                disabled={voiceBusy}
-                submitLabel={voiceBusy ? 'Extracting…' : 'Extract Details for Review'}
-                onSubmit={handleVoiceExtract}
-                placeholder={`Example: "${getLanguageMeta(language).onboardingSample}"`}
-              />
-
-              {voicePreview && (
-                <div style={{ padding: 16, borderRadius: 14, background: 'var(--teal-soft)', border: '1.5px solid var(--teal)' }}>
-                  <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: 'var(--teal-dark)', marginBottom: 6 }}>
-                    Please Verify Extracted Medical Details
-                  </div>
-                  <div style={{ fontSize: 13, color: 'var(--ink-2)', marginBottom: 12 }}>
-                    {voicePreview.confirmation_prompt}
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8, fontSize: 13, marginBottom: 12 }}>
-                    {Object.entries(voicePreview.extracted || {}).map(([k, v]) => (
-                      <div key={k} style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--surface)', border: '1px solid var(--border)' }}>
-                        <div style={{ fontSize: 11, color: 'var(--ink-3)', textTransform: 'uppercase' }}>
-                          {k.replace(/_/g, ' ')}
-                          {(voicePreview.uncertain_fields || []).includes(k) && ' (estimated — verify)'}
-                        </div>
-                        <div style={{ fontWeight: 600, color: 'var(--ink-1)' }}>
-                          {Array.isArray(v) ? v.join(', ') : String(v)}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  {(voicePreview.missing_recommended_fields || []).length > 0 && (
-                    <div style={{ fontSize: 12, color: 'var(--amber)', marginBottom: 10 }}>
-                      Still recommended to review/add: {voicePreview.missing_recommended_fields.join(', ')}
-                    </div>
-                  )}
-                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                    <button type="button" className="btn btn-primary btn-sm" onClick={applyVoicePreview}>
-                      Review & Confirm in Profile →
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          ) : renderStep()}
+        <div style={{ flex: 1, overflowY: 'auto', padding: '0 32px 8px' }}>
+          {renderStep()}
         </div>
 
         {/* ── footer ── */}
-        {intakeMode === 'manual' && (
         <div style={{
           padding: '20px 32px 28px',
           borderTop: '1px solid var(--border)',
@@ -629,7 +512,6 @@ export default function MedicalIntakeModal({ onComplete }) {
             </button>
           )}
         </div>
-        )}
 
         {saveError && (
           <div style={{ padding: '0 32px 16px', color: 'var(--red)', fontSize: 13 }}>

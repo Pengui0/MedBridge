@@ -1,155 +1,189 @@
 # MedBridge
 
+**Healthcare Access, AI Triage & Dead-Zone Intelligence Platform**
+
 ![MedBridge](https://raw.githubusercontent.com/Pengui0/MedBridge/master/frontend/public/og-image.png)
+
+MedBridge is a full-stack telemedicine and emergency-response intelligence platform built to bridge healthcare deserts across India. It connects patients, doctors, and municipal health authorities through AI-assisted symptom triage, care-chain hospital routing, live teleconsultations, diagnostic screening, and ward-level infrastructure analytics.
 
 ---
 
-MedBridge is a full-stack healthcare access and emergency-response demo. It combines a React frontend with a FastAPI backend and optional AI, Supabase, Sentry, and Redis integrations.
+## Key Capabilities
 
-## Features
+### Citizen Portal
+- **Adaptive Clinical Triage** — Multi-turn AI symptom interview powered by Groq (`llama-3.3-70b-versatile`) with urgency classification (`EMERGENCY`, `URGENT`, `ROUTINE`, `HOME_CARE`) and structured clinical summaries.
+- **Health Companion** — Conversational assistant with patient context awareness (medications, bookings, mood logs, diagnostics), drug-interaction alerts, and offline fallback support.
+- **Care Chain Coordinator** — Condition-specific hospital matching and Haversine distance/ETA routing across PHCs, government hospitals, and tertiary trauma centres (with OpenStreetMap Overpass integration).
+- **Sensor Diagnostics & Timeline** — On-demand camera/audio diagnostic workflows (`skin`, `eye`, `nail`, `wound`, `cough`) with specialist review routing and a deduplicated longitudinal report timeline.
+- **Telemedicine & Prescriptions** — Doctor directory with live presence, slot booking, pre-call chat, embedded Jitsi Meet video consultations, and automated medication syncing.
+- **Medication & Mood Tracking** — Daily dose adherence tracking and mood journaling with validated PHQ-2 screening prompts.
 
-### Citizen
-- Symptom intake that decides if you need self-care, clinic care, or urgent support
-- Health Companion chat powered by Groq when configured
-- Guided medication tracking + mood logging
-- Teleconsultation UI for doctor interaction
-- Dead zone map that visualizes underserved areas and active incidents
+### Doctor Portal
+- **Teleconsult Queue & Presence** — Online/offline availability heartbeat, patient appointment queue, pre-call symptom reports, and live patient chat.
+- **Digital Prescriptions** — Post-consultation prescription issuance that syncs directly to the patient's medication schedule and health timeline.
+- **Scan Review Dashboard** — Specialty-routed diagnostic scan queue with claim workflows and real-time doctor–patient comment threads.
 
-### Government
-- Ward and region heatmaps for infrastructure blind spots
-- Facility analytics + capacity insights
-- Alert system for emerging healthcare gaps
-- Policy-ready dashboard for crisis planning
+### Government Portal
+- **Dead-Zone Coverage Map** — Interactive Leaflet visualization of physician density, UHC coverage, hospital beds, and underserved regions.
+- **Municipal Surveillance Analytics** — Ward-level crisis alerts, health-desert vs. PHC comparisons, response-time trends, budget allocation actions, and emergency dispatch tracking.
 
-## Run locally
+---
 
-Requirements: Python 3.11+ and Node.js/npm.
+## Architecture & Tech Stack
 
-### 1. Configure the backend
+| Layer | Technology |
+|---|---|
+| **Frontend** | React 18, Vite 5, React Router 6, Leaflet / React-Leaflet, Framer Motion, Lucide React |
+| **Backend** | FastAPI, Uvicorn, Pydantic Settings, SlowAPI, Sentry SDK, HTTPX |
+| **AI & Inference** | Groq SDK (`llama-3.3-70b-versatile` & vision models) |
+| **Database & Auth** | Supabase (PostgreSQL, Row-Level Security, Supabase Auth JWTs) |
+| **State & Real-Time** | Redis (optional teleconsult queue persistence with in-memory fallback), WebSockets, Jitsi Meet |
+| **DevOps** | Docker, Docker Compose, Nginx, GitHub Actions CI |
 
-From the repository root, copy the backend environment template:
+---
+
+## Project Structure
+
+```text
+MedBridge/
+├── backend/
+│   ├── api/
+│   │   ├── routes_auth.py          # Supabase JWT verification & profile upsert
+│   │   ├── routes_symptom.py       # Symptom assessment & adaptive AI triage
+│   │   ├── routes_companion.py     # Health Companion chat & history
+│   │   ├── routes_care.py          # Hospital capability matching & distance/ETA
+│   │   ├── routes_teleconsult.py   # Queue management, online doctors & WebSocket signaling
+│   │   ├── routes_diagnostics.py   # Camera/audio diagnostic scans & RL intervention layer
+│   │   ├── routes_timeline.py      # Deduplicated triage & scan report timeline
+│   │   └── routes_gov.py           # Municipal analytics & ward alert actions
+│   ├── core/
+│   │   ├── config.py               # Environment configuration (Pydantic BaseSettings)
+│   │   └── security.py             # Bearer JWT decoding & Supabase token verification
+│   ├── tests/                      # Pytest unit tests (auth, care chain, symptom logic)
+│   ├── main.py                     # FastAPI app initialization, CORS, Sentry, SlowAPI
+│   ├── requirements.txt
+│   └── Dockerfile
+├── frontend/
+│   ├── src/
+│   │   ├── components/             # Navbar, MedicalIntakeModal, Medicalprofilepanel
+│   │   ├── config/api.js           # Centralized authenticated fetch wrapper
+│   │   ├── context/AuthContext.jsx # Supabase Auth session & role management
+│   │   ├── lib/supabase.js         # Supabase client
+│   │   └── pages/                  # Landing, Diagnostics, Companion, Map, Gov, Doctor, Telemedicine
+│   ├── package.json
+│   ├── vite.config.js              # Dev server configured on port 3000
+│   └── Dockerfile
+├── supabase/
+│   ├── schema.sql                  # Core tables & Row-Level Security policies
+│   ├── diagnostics_schema.sql      # Diagnostic scans, review routing & bandit state
+│   ├── migration_doctor_presence.sql
+│   └── migration_health_systems.sql
+├── docker-compose.yml
+└── PROJECT_ANALYSIS.md
+```
+
+---
+
+## Local Setup
+
+### Prerequisites
+- **Python 3.11+**
+- **Node.js 20+** and **npm**
+- A **Supabase** project (for authentication and persistence) and a **Groq API key** (for AI triage, companion chat, and diagnostics)
+
+### 1. Database Setup (Supabase)
+In the Supabase SQL Editor, execute the schema scripts in order:
+1. [`supabase/schema.sql`](supabase/schema.sql)
+2. [`supabase/diagnostics_schema.sql`](supabase/diagnostics_schema.sql)
+3. [`supabase/migration_doctor_presence.sql`](supabase/migration_doctor_presence.sql)
+4. [`supabase/migration_health_systems.sql`](supabase/migration_health_systems.sql)
+
+### 2. Backend Setup
+From the repository root:
 
 ```powershell
 Copy-Item backend\.env.example backend\.env
+# Edit backend\.env with your real credentials
+
+python -m venv backend\.venv
+.\backend\.venv\Scripts\Activate.ps1
+pip install -r backend\requirements.txt
+uvicorn backend.main:app --reload --port 8000
 ```
 
-Edit `backend/.env` and add the credentials for the services you want to enable. The backend reads its environment from this file. Groq, Supabase, Sentry, and Redis integrations can be left unconfigured if you don't need them; some features, such as AI chat or authentication, will then be unavailable.
+- API base URL: `http://localhost:8000`
+- Health check: `http://localhost:8000/health`
+- Interactive OpenAPI docs (when `DEBUG=true`): `http://localhost:8000/docs`
 
-### 2. Start the backend
-
-In PowerShell, from the repository root:
-
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r backend\requirements.txt
-python -m uvicorn backend.main:app --reload --port 8000
-```
-
-The API is available at `http://localhost:8000`. Set `DEBUG=true` in `backend/.env` to enable the interactive API docs at `http://localhost:8000/docs`.
-
-### 3. Start the frontend
-
-Open a second terminal:
+### 3. Frontend Setup
+In a second terminal:
 
 ```bash
 cd frontend
+cp .env.example .env
+# Edit frontend/.env with your VITE_API_URL, VITE_SUPABASE_URL, and VITE_SUPABASE_KEY
+
 npm install
 npm run dev
 ```
 
-The frontend is served at `http://localhost:3000` (the port configured in Vite). It connects to the API at `http://localhost:8000` by default. To use a different API URL, set `VITE_API_URL` in the frontend environment.
+- Frontend URL: `http://localhost:3000` (configured in `frontend/vite.config.js`)
 
-## Run with Docker Compose
+---
 
-Docker Compose exposes the frontend at `http://localhost:3000` and the API at `http://localhost:8000`. Unlike the local backend setup, Compose reads its variables from a `.env` file in the repository root. Create that file with the settings you need:
+## Docker Compose
 
-```env
-GROQ_API_KEY=
-SUPABASE_URL=
-SUPABASE_SERVICE_KEY=
-SUPABASE_JWT_SECRET=
-ALLOWED_ORIGINS=http://localhost:3000,http://localhost:5173
-DEBUG=false
-```
+Create a root `.env` file with your backend environment variables, then run:
 
-Then start the containers from the repository root:
-
-```powershell
+```bash
 docker compose up --build
 ```
 
-Stop the containers with `docker compose down`. Never commit either `.env` file.
+- Frontend: `http://localhost:3000`
+- Backend API: `http://localhost:8000`
 
-## Backend environment variables
+---
 
-The template is [`backend/.env.example`](backend/.env.example). Common settings include:
+## Environment Variables
 
-```env
-GROQ_API_KEY=
-WISPR_FLOW_API_KEY=
-SUPABASE_URL=
-SUPABASE_SERVICE_KEY=
-SUPABASE_JWT_SECRET=
-SENTRY_DSN=
-REDIS_URL=
-ALLOWED_ORIGINS=http://localhost:3000,http://localhost:5173
-DEBUG=false
+### Backend (`backend/.env`)
+| Variable | Required | Description |
+|---|---|---|
+| `GROQ_API_KEY` | Yes (for AI) | Groq API key for triage, companion chat, and vision diagnostics |
+| `SUPABASE_URL` | Yes | Supabase project URL |
+| `SUPABASE_SERVICE_KEY` | Yes | Supabase `service_role` key (server-side only; never expose to frontend) |
+| `SUPABASE_JWT_SECRET` | Yes | Supabase JWT secret used to verify Bearer tokens |
+| `ALLOWED_ORIGINS` | No | Comma-separated CORS origins (defaults include `localhost:3000` and `localhost:5173`) |
+| `REDIS_URL` | No | Redis connection URL for persistent teleconsult queue |
+| `SENTRY_DSN` | No | Sentry DSN for backend error & performance monitoring (`send_default_pii=False`) |
+| `DEBUG` | No | Set `true` locally to expose `/docs` and `/redoc` |
+
+### Frontend (`frontend/.env`)
+| Variable | Required | Description |
+|---|---|---|
+| `VITE_API_URL` | Yes | Backend API base URL (default: `http://localhost:8000`) |
+| `VITE_SUPABASE_URL` | Yes | Supabase project URL |
+| `VITE_SUPABASE_KEY` | Yes | Supabase public `anon` key |
+
+> **Security Note:** Never commit `.env` files or real credentials. All `.env` files are excluded via `.gitignore`.
+
+---
+
+## Testing & Verification
+
+### Backend Unit Tests
+```powershell
+pytest backend/tests/ -v --tb=short
 ```
 
-Never commit `.env` files or real credentials. `.env` files are excluded by `.gitignore`.
-
-## Project structure
-
-```text
-.
-├── backend/              # FastAPI app + AI endpoints
-├── frontend/             # React + Vite client
-├── supabase/             # SQL schema / migrations
-├── docker-compose.yml    # Local container orchestration
-├── README.md             # YOU ARE HERE
-└── PROJECT_ANALYSIS.md   # deep-dive architecture + security notes
+### Frontend Production Build
+```bash
+cd frontend
+npm run build
 ```
 
 ---
 
-## Core modules
+## Clinical Disclaimer
 
-### Backend
-- `backend/main.py` — API bootstrapping, middleware, routing
-- `backend/api/routes_symptom.py` — symptom assessment logic
-- `backend/api/routes_companion.py` — Groq health chat + AI narration
-- `backend/api/routes_gov.py` — government dashboard data
-- `backend/api/routes_teleconsult.py` — telemedicine simulation
-- `backend/core/config.py` — env settings and secrets handling
-
-### Frontend
-- `frontend/src/pages/*` — app pages for landing, companion, diagnostics, dashboard
-- `frontend/src/components/*` — reusable UI widgets
-- `frontend/src/context/AuthContext.jsx` — demo authentication flow
-- `frontend/src/config/api.js` — API URL configuration
-
----
-
-## Push changes to GitHub
-
-Check which branch you're on:
-
-```powershell
-git branch --show-current
-```
-
-Commit your changes, then push your current branch:
-
-```powershell
-git add README.md
-git commit -m "Update README"
-$branch = git branch --show-current
-git push -u origin $branch
-```
-
-If Git reports that `origin` is not configured, add your GitHub repository as the remote first:
-
-```powershell
-git remote add origin https://github.com/Pengui0/MedBridge.git
-```
+MedBridge is an informational triage, care-navigation, and telemedicine coordination platform. AI-generated triage summaries and diagnostic outputs do **not** constitute a medical diagnosis or replace qualified clinical judgement. In a medical emergency, contact local emergency services (`108` in India) immediately.

@@ -101,7 +101,7 @@ def assess(answers: SymptomAnswers, current_user: dict = Depends(get_current_use
     narration = ""
     try:
         resp = _groq().chat.completions.create(
-            model="llama-3.3-70b-versatile",
+            model="llama-3.1-70b-versatile",
             max_tokens=300,
             messages=[
                 {"role": "system", "content": "You are a clinical triage assistant. Write 2-3 plain-English sentences summarising the patient's situation. Warm but clinical. Never say 'diagnose'. End with: Consult a doctor for confirmation. No markdown."},

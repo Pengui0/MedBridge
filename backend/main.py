@@ -18,7 +18,6 @@ from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 from backend.api.routes_diagnostics import router as diagnostics_router
 from backend.api.routes_timeline    import router as timeline_router
-from backend.api.routes_voice       import router as voice_router
 
 logging.basicConfig(
     level=logging.INFO,
@@ -92,18 +91,16 @@ app.include_router(gov_router,          prefix="/api/gov",         tags=["govern
 app.include_router(teleconsult_router,  prefix="/api/teleconsult", tags=["teleconsult"])
 app.include_router(diagnostics_router, prefix="/api/diagnostics", tags=["diagnostics"])
 app.include_router(timeline_router,    prefix="/api/timeline",    tags=["timeline"])
-app.include_router(voice_router,       prefix="/api/voice",       tags=["voice"])
 
 @app.get("/")
 def root():
     return {
         "status": "MedBridge API v3.2 running",
-        "groq_configured":        bool(settings.GROQ_API_KEY),
-        "wispr_flow_configured":  bool(settings.WISPR_FLOW_API_KEY),
-        "supabase_configured":    bool(settings.SUPABASE_URL),
-        "jwt_configured":         bool(settings.SUPABASE_JWT_SECRET),
-        "sentry_configured":      bool(settings.SENTRY_DSN),
-        "redis_configured":       bool(settings.REDIS_URL),
+        "groq_configured":    bool(settings.GROQ_API_KEY),
+        "supabase_configured": bool(settings.SUPABASE_URL),
+        "jwt_configured":     bool(settings.SUPABASE_JWT_SECRET),
+        "sentry_configured":  bool(settings.SENTRY_DSN),
+        "redis_configured":   bool(settings.REDIS_URL),
     }
 
 

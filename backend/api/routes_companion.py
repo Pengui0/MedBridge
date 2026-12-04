@@ -68,8 +68,6 @@ class ChatRequest(BaseModel):
     user_context: str = ""
     user_id: str = ""
     session_id: str = ""
-    voice_lang: str = "en-IN"
-    response_lang: str = "en"
 
 
 def _supa_headers(settings) -> dict:
@@ -111,21 +109,6 @@ def chat(req: ChatRequest, current_user: dict = Depends(get_current_user)):
 
     settings = get_settings()
     system = BASE_SYSTEM
-    lang_map = {
-        "en-IN": "English (India)",
-        "hi-IN": "Hindi (Devanagari or simple natural Hindi, keeping medicine and medical specialty names clear in English/Latin script)",
-        "kn-IN": "Kannada (natural spoken Kannada, keeping medicine and medical specialty names clear in English/Latin script)",
-        "ta-IN": "Tamil (natural spoken Tamil, keeping medicine and medical specialty names clear in English/Latin script)",
-        "te-IN": "Telugu (natural spoken Telugu, keeping medicine and medical specialty names clear in English/Latin script)",
-        "ml-IN": "Malayalam",
-        "mr-IN": "Marathi",
-    }
-    if req.response_lang == "match" and req.voice_lang in lang_map:
-        system += (
-            f"\n\nLANGUAGE REQUIREMENT: The patient is speaking in {lang_map[req.voice_lang]}. "
-            f"Respond in {lang_map[req.voice_lang]} with warm, simple phrasing suitable for voice readback. "
-            "Preserve exact medicine names, dosages, doctor names, and 108 emergency numbers accurately."
-        )
     if req.user_context:
         system += f"\n\nPATIENT CONTEXT (use this to give personalised answers):\n{req.user_context[:3000]}"
 

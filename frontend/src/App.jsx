@@ -2,12 +2,8 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import MedicalIntakeModal from './components/MedicalIntakeModal';
 import { Component } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { VoiceProvider } from './context/VoiceContext';
 import Navbar from './components/Navbar';
-import VoiceHubDock from './components/VoiceHubDock';
 import Landing from './pages/Landing';
-import VoiceCareHub from './pages/VoiceCareHub';
-import VoiceSymptomIntake from './pages/VoiceSymptomIntake';
 import HealthCompanion from './pages/HealthCompanion';
 import DeadZoneMap from './pages/DeadZoneMap';
 import GovDashboard from './pages/GovDashboard';
@@ -53,11 +49,11 @@ function AppRoutes() {
       if (!user.profileComplete) return <Navigate to="/doctor-setup" replace/>;
       return <Navigate to="/telemedicine" replace/>;
     }
-    return <Navigate to="/voice" replace/>;
+    return <Navigate to="/symptoms" replace/>;
   }
 
   if (user && user.role === 'citizen' && !user.profileComplete) {
-    return <MedicalIntakeModal onComplete={() => { window.location.replace('/voice'); }} />;
+    return <MedicalIntakeModal onComplete={() => { window.location.replace('/symptoms'); }} />;
   }
   if (user && user.role === 'citizen' && window.location.pathname === '/symptoms' && !user.profileComplete) {
     return null;
@@ -79,8 +75,7 @@ function AppRoutes() {
           <Route path="/login" element={user ? <Navigate to="/" replace/> : <Login/>}/>
           <Route path="/doctor-login" element={user ? <Navigate to="/" replace/> : <DoctorLogin/>}/>
           <Route path="/gov-login"    element={user ? <Navigate to="/" replace/> : <GovLogin/>}/>
-          <Route path="/voice"       element={<Protected><ErrorBoundary><VoiceCareHub/></ErrorBoundary></Protected>}/>
-          <Route path="/symptoms"    element={<Protected><ErrorBoundary><VoiceSymptomIntake/></ErrorBoundary></Protected>}/>
+          <Route path="/symptoms"    element={<Protected><ErrorBoundary><ClinicalTriage/></ErrorBoundary></Protected>}/>
           <Route path="/companion"   element={<Protected><ErrorBoundary><HealthCompanion/></ErrorBoundary></Protected>}/>
           <Route path="/care-chain"  element={<Protected><ErrorBoundary><CareChainView/></ErrorBoundary></Protected>}/>
           <Route path="/mood"        element={<Protected><ErrorBoundary><MoodTracker/></ErrorBoundary></Protected>}/>
@@ -89,8 +84,7 @@ function AppRoutes() {
           <Route path="/telemedicine"element={<Protected><ErrorBoundary><Telemedicine/></ErrorBoundary></Protected>}/>
           <Route path="/doctor-setup"element={<Protected roles={['doctor']}><ErrorBoundary><DoctorProfileSetup/></ErrorBoundary></Protected>}/>
           <Route path="/timeline"    element={<Protected><ErrorBoundary><HealthTimeline/></ErrorBoundary></Protected>}/>
-          <Route path="/triage"      element={<Protected><ErrorBoundary><VoiceSymptomIntake/></ErrorBoundary></Protected>}/>
-          <Route path="/classic-triage" element={<Protected><ErrorBoundary><ClinicalTriage/></ErrorBoundary></Protected>}/>
+          <Route path="/triage"      element={<Protected><ErrorBoundary><ClinicalTriage/></ErrorBoundary></Protected>}/>
           <Route path="/gov-analytics" element={<Protected roles={['government']}><ErrorBoundary><GovernmentAnalytics/></ErrorBoundary></Protected>}/>
           <Route path="/map"         element={<Protected><ErrorBoundary><DeadZoneMap/></ErrorBoundary></Protected>}/>
           <Route path="/gov"         element={<Protected roles={['government']}><ErrorBoundary><GovDashboard/></ErrorBoundary></Protected>}/>
@@ -98,7 +92,6 @@ function AppRoutes() {
           <Route path="*"            element={<Navigate to="/" replace/>}/>
         </Routes>
       </main>
-      {user && <VoiceHubDock/>}
     </div>
   );
 }
@@ -107,11 +100,9 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <VoiceProvider>
-          <ErrorBoundary>
-            <AppRoutes/>
-          </ErrorBoundary>
-        </VoiceProvider>
+        <ErrorBoundary>
+          <AppRoutes/>
+        </ErrorBoundary>
       </AuthProvider>
     </BrowserRouter>
   );

@@ -1,17 +1,43 @@
 """
 Timeline Routes — MedBridge
 Returns a unified, deduplicated timeline of all AI-generated reports for a user.
-Sources: triage_reports + diagnostic_scans tables in Supabase (via PostgREST httpx).
+Sources: triage_reports + diagnostic_scans tables in Supabase.
+
+Deduplication logic:
+- For triage reports: same initial_symptoms (normalized) within 1 hour → deduplicated (count bumped)
+- For diagnostic scans: same scan_type within 1 hour → deduplicated (count bumped)
+- Each unique "topic" appears once with a `repeat_count` field
 """
 import logging
+from datetime import datetime, timezone
+from typing import Optional
+from collections import defaultdict
+
 from fastapi import APIRouter, Depends, HTTPException, Query
-import httpx
+from supabase import create_client
 
 from backend.core.config import get_settings
 from backend.core.security import get_current_user
 
 logger = logging.getLogger("medbridge.timeline")
 router = APIRouter()
+
+
+def _supabase():
+    try:
+        settings = get_settings()
+        if not settings.SUPABASE_URL or not settings.SUPABASE_SERVICE_KEY:
+            raise ValueError("Supabase not configured")
+        return create_client(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_KEY)
+    except Exception as e:
+        logger.error("Supabase client init failed: %s", e)
+        raise HTTPException(status_code=503, detail=f"Database unavailable: {e}")
+
+
+def _normalize_symptom(s: str) -> str:
+    """Lowercase + strip for dedup key."""
+    return (s or "").lower().strip()[:120]
+
 
 SCAN_LABELS = {
     "skin":  "Skin Scan",
@@ -21,18 +47,7 @@ SCAN_LABELS = {
     "cough": "Cough Analysis",
 }
 
-
-def _normalize_symptom(s: str) -> str:
-    """Lowercase + strip for dedup key."""
-    return (s or "").lower().strip()[:120]
-
-
-def _supa_headers(settings) -> dict:
-    return {
-        "apikey": settings.SUPABASE_SERVICE_KEY,
-        "Authorization": f"Bearer {settings.SUPABASE_SERVICE_KEY}",
-        "Accept": "application/json",
-    }
+URGENCY_ORDER = {"EMERGENCY": 4, "urgent": 3, "URGENT": 3, "ROUTINE": 2, "gp": 2, "HOME_CARE": 1, "monitor": 1, "low": 1}
 
 
 @router.get("/report-timeline")
@@ -48,28 +63,20 @@ def get_report_timeline(
     if not user_id:
         raise HTTPException(status_code=401, detail="Invalid token")
 
-    settings = get_settings()
-    if not settings.SUPABASE_URL or not settings.SUPABASE_SERVICE_KEY:
-        raise HTTPException(status_code=503, detail="Database unavailable: Supabase not configured")
-
-    base = settings.SUPABASE_URL
-    headers = _supa_headers(settings)
+    sb = _supabase()
     entries = []
 
+    # ── 1. Fetch triage reports ───────────────────────────────────────────────
     try:
-        triage_resp = httpx.get(
-            f"{base}/rest/v1/triage_reports",
-            headers=headers,
-            params={
-                "select": "id,initial_symptoms,urgency,specialty_needed,clinical_summary,conditions,created_at",
-                "user_id": f"eq.{user_id}",
-                "order": "created_at.desc",
-                "limit": str(limit),
-            },
-            timeout=5,
+        triage_res = (
+            sb.table("triage_reports")
+            .select("id, initial_symptoms, urgency, specialty_needed, clinical_summary, conditions, created_at")
+            .eq("user_id", user_id)
+            .order("created_at", desc=True)
+            .limit(limit)
+            .execute()
         )
-        triage_rows = triage_resp.json() if triage_resp.status_code == 200 else []
-        for row in triage_rows:
+        for row in (triage_res.data or []):
             conditions = row.get("conditions") or []
             top_condition = conditions[0].get("name", "") if conditions else ""
             entries.append({
@@ -87,20 +94,17 @@ def get_report_timeline(
     except Exception as e:
         logger.warning("Failed to fetch triage_reports: %s", e)
 
+    # ── 2. Fetch diagnostic scans ─────────────────────────────────────────────
     try:
-        scan_resp = httpx.get(
-            f"{base}/rest/v1/diagnostic_scans",
-            headers=headers,
-            params={
-                "select": "id,scan_type,urgency,confidence,result,scanned_at",
-                "user_id": f"eq.{user_id}",
-                "order": "scanned_at.desc",
-                "limit": str(limit),
-            },
-            timeout=5,
+        scan_res = (
+            sb.table("diagnostic_scans")
+            .select("id, scan_type, urgency, confidence, result, scanned_at")
+            .eq("user_id", user_id)
+            .order("scanned_at", desc=True)
+            .limit(limit)
+            .execute()
         )
-        scan_rows = scan_resp.json() if scan_resp.status_code == 200 else []
-        for row in scan_rows:
+        for row in (scan_res.data or []):
             scan_type = row.get("scan_type", "")
             result    = row.get("result") or {}
             diff      = result.get("differential") or []
@@ -121,9 +125,11 @@ def get_report_timeline(
     except Exception as e:
         logger.warning("Failed to fetch diagnostic_scans: %s", e)
 
+    # ── 3. Sort all entries newest-first ──────────────────────────────────────
     entries.sort(key=lambda x: x.get("created_at", ""), reverse=True)
 
-    seen = {}
+    # ── 4. Deduplicate: same topic_key → count repeats, keep first (newest) ──
+    seen: dict[str, dict] = {}         # topic_key → entry
     for entry in entries:
         key = entry["topic_key"]
         if key not in seen:
@@ -133,6 +139,7 @@ def get_report_timeline(
             seen[key]["repeat_count"] += 1
 
     timeline = list(seen.values())
+    # Re-sort after dedup (order may have shifted)
     timeline.sort(key=lambda x: x.get("created_at", ""), reverse=True)
 
     return {
